@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Base64 Encoder / Decoder</title>
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; max-width: 760px; margin: 0 auto; padding: 24px 16px 48px; color: #1f2937; background: #f9fafb; }
+  h1 { font-size: 1.6rem; margin: 0 0 4px; }
+  p.sub { color: #6b7280; margin: 0 0 20px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+  button { padding: 8px 16px; border: 1px solid #d1d5db; border-radius: 8px; background: #fff; cursor: pointer; font-size: 0.95rem; }
+  button.primary { background: #2563eb; color: #fff; border-color: #2563eb; }
+  button:hover { filter: brightness(0.97); }
+  button.active { background: #1e40af; color: #fff; border-color: #1e40af; }
+  label { font-size: 0.9rem; color: #374151; display: flex; align-items: center; gap: 4px; }
+  textarea { width: 100%; min-height: 140px; padding: 10px; border: 1px solid #d1d5db; border-radius: 8px; font: 0.9rem/1.5 ui-monospace, "SF Mono", Menlo, monospace; resize: vertical; background: #fff; }
+  .meta { font-size: 0.85rem; color: #6b7280; margin: 6px 0 16px; }
+  .meta b { color: #374151; }
+  #status { font-size: 0.9rem; min-height: 1.3em; margin-top: 8px; }
+  #status.ok { color: #047857; }
+  #status.err { color: #b91c1c; }
+  .swap { font-size: 1.2rem; line-height: 1; }
+  .drop { border: 2px dashed #d1d5db; border-radius: 8px; padding: 18px; text-align: center; color: #6b7280; margin-top: 20px; cursor: pointer; }
+  .drop:hover, .drop.over { border-color: #2563eb; color: #2563eb; }
+  footer { margin-top: 28px; font-size: 0.85rem; color: #9ca3af; }
+</style>
+</head>
+<body>
+<h1>Base64 Encoder / Decoder</h1>
+<p class="sub">Encode text to Base64 or decode it back. Unicode-safe, URL-safe option, and file-to-Base64 — all offline, nothing leaves your browser.</p>
+
+<div class="row">
+  <button id="modeEncode" class="primary active">Encode &darr;</button>
+  <button id="modeDecode">Decode &uarr;</button>
+  <button id="swapBtn" class="swap" title="Swap input and output">&#8645;</button>
+  <label><input type="checkbox" id="urlSafe"> URL-safe alphabet (- _ instead of + /)</label>
+</div>
+
+<textarea id="input" placeholder="Type or paste text here&hellip;" spellcheck="false"></textarea>
+<div class="meta">Input: <b id="inLen">0</b> chars &nbsp;|&nbsp; Output: <b id="outLen">0</b> chars</div>
+
+<div class="row">
+  <button id="convertBtn" class="primary">Encode</button>
+  <button id="copyBtn">Copy output</button>
+  <button id="downloadBtn">Download output (.txt)</button>
+  <button id="clearBtn">Clear</button>
+</div>
+
+<textarea id="output" placeholder="Result appears here&hellip;" readonly spellcheck="false"></textarea>
+<div id="status"></div>
+
+<div class="drop" id="dropZone">Drop a file here (or click to choose) to encode its contents as Base64</div>
+<input type="file" id="fileInput" hidden>
+
+<footer>Standard Base64 (RFC 4648) with UTF-8 for text. Decoding tolerates missing padding and stray whitespace.</footer>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const input = $("input"), output = $("output"), statusEl = $("status");
+let mode = "encode";
+
+function setStatus(msg, ok) {
+  statusEl.textContent = msg;
+  statusEl.className = ok === true ? "ok" : ok === false ? "err" : "";
+}
+
+function toBase64(bytes, urlSafe) {
+  let bin = "";
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+  }
+  let b64 = btoa(bin);
+  if (urlSafe) b64 = b64.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  return b64;
+}
+
+function fromBase64(str, urlSafe) {
+  let s = str.replace(/\s+/g, "");
+  if (urlSafe) s = s.replace(/-/g, "+").replace(/_/g, "/");
+  s = s.replace(/[^A-Za-z0-9+/=]/g, "");
+  while (s.length % 4) s += "=";
+  const bin = atob(s);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes;
+}
+
+function convert() {
+  const urlSafe = $("urlSafe").checked;
+  const text = input.value;
+  try {
+    if (mode === "encode") {
+      output.value = toBase64(new TextEncoder().encode(text), urlSafe);
+    } else {
+      if (!text.trim()) { output.value = ""; setStatus("", null); return; }
+      output.value = new TextDecoder().decode(fromBase64(text, urlSafe));
+    }
+    setStatus(mode === "encode" ? "Encoded." : "Decoded.", true);
+  } catch (e) {
+    output.value = "";
+    setStatus("Invalid Base64 input: " + e.message, false);
+  }
+  updateCounts();
+}
+
+function updateCounts() {
+  $("inLen").textContent = input.value.length;
+  $("outLen").textContent = output.value.length;
+}
+
+function setMode(m) {
+  mode = m;
+  $("modeEncode").classList.toggle("active", m === "encode");
+  $("modeDecode").classList.toggle("active", m === "decode");
+  $("modeEncode").classList.toggle("primary", m === "encode");
+  $("modeDecode").classList.toggle("primary", m === "decode");
+  $("convertBtn").textContent = m === "encode" ? "Encode" : "Decode";
+  convert();
+}
+
+$("modeEncode").addEventListener("click", () => setMode("encode"));
+$("modeDecode").addEventListener("click", () => setMode("decode"));
+$("swapBtn").addEventListener("click", () => {
+  const tmp = input.value; input.value = output.value; output.value = tmp;
+  setMode(mode === "encode" ? "decode" : "encode");
+});
+$("convertBtn").addEventListener("click", convert);
+$("urlSafe").addEventListener("change", convert);
+input.addEventListener("input", () => { convert(); updateCounts(); });
+
+$("copyBtn").addEventListener("click", async () => {
+  if (!output.value) { setStatus("Nothing to copy yet.", false); return; }
+  try { await navigator.clipboard.writeText(output.value); setStatus("Copied to clipboard.", true); }
+  catch (e) { output.select(); document.execCommand("copy"); setStatus("Copied to clipboard.", true); }
+});
+
+$("downloadBtn").addEventListener("click", () => {
+  if (!output.value) { setStatus("Nothing to download yet.", false); return; }
+  const blob = new Blob([output.value], { type: "text/plain" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = mode === "encode" ? "encoded.txt" : "decoded.txt";
+  a.click();
+  URL.revokeObjectURL(a.href);
+  setStatus("Downloaded.", true);
+});
+
+$("clearBtn").addEventListener("click", () => {
+  input.value = ""; output.value = ""; setStatus("", null); updateCounts(); input.focus();
+});
+
+const dropZone = $("dropZone"), fileInput = $("fileInput");
+dropZone.addEventListener("click", () => fileInput.click());
+["dragover", "dragenter"].forEach((ev) => dropZone.addEventListener(ev, (e) => { e.preventDefault(); dropZone.classList.add("over"); }));
+["dragleave", "drop"].forEach((ev) => dropZone.addEventListener(ev, (e) => { e.preventDefault(); dropZone.classList.remove("over"); }));
+dropZone.addEventListener("drop", (e) => handleFile(e.dataTransfer.files[0]));
+fileInput.addEventListener("change", () => handleFile(fileInput.files[0]));
+
+async function handleFile(file) {
+  if (!file) return;
+  const buf = new Uint8Array(await file.arrayBuffer());
+  setMode("encode");
+  input.value = "";
+  output.value = toBase64(buf, $("urlSafe").checked);
+  updateCounts();
+  setStatus("Encoded " + file.name + " (" + buf.length + " bytes) as Base64.", true);
+}
+</script>
+</body>
+</html>
